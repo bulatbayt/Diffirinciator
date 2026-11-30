@@ -53,8 +53,8 @@ struct Node
 
 #define _CL Copy_Tree (node->left)
 #define _CR Copy_Tree (node->right)
-#define _DL Diff      (node->left, var_name)
-#define _DR Diff      (node->right, var_name)
+#define _DL Diff (node->left,  var_name, tex_file)
+#define _DR Diff (node->right, var_name, tex_file)
 
 
 void                  Input                   (char** buffer, struct Node** manual_formula, struct Node** formula);
@@ -76,7 +76,7 @@ int                   Is_Zero                 (const struct Node* node);
 int                   Is_One                  (const struct Node* node);
 
 
-struct Node*          Simplify_Tree           (struct Node *node, FILE* Dump_count);
+struct Node*          Simplify_Tree           (struct Node* node, FILE* Dump_count, FILE* tex_file);
 struct Node*          Simplify_Num            (struct Node* node, int op, FILE* Dump_count);
 struct Node*          Simplify_Op             (struct Node* node, int op);
 struct Node*          Simplify_Add            (struct Node* node);
@@ -89,11 +89,12 @@ struct Node*          Simplify_Div            (struct Node* node);
 
 
 double                Count_Tree              (const struct Node* node, double x_val, double y_val, FILE* Dump_count);
-struct Node*          Diff                    (const struct Node* node, char var_name);
+struct Node*          Diff                    (const struct Node* node, char var_name, FILE* tex_file);
 
 
 
-void                  Output                  (struct Node *formula, struct Node *d_formula, double res);
+void                  Output                  (struct Node* formula, struct Node* d_formula, double res, FILE* Dump_count);
+void                  Print_Random_Phrase     (FILE* out);
 void                  Graph_Dump              (const struct Node* root, const char* dot_file, const char* png_file);
 void                  Run_Draw                (const struct Node* node, FILE* out);
 void                  Html_Dump               (const char* html_file, double eval_res,
@@ -102,6 +103,7 @@ void                  Html_Dump               (const char* html_file, double eva
                                                
 void                  Tex_Dump                (const struct Node* root, FILE* tex_file, const char* title);
 void                  Print_Tex               (const struct Node* node, FILE* out);
-void                  Dump_Count_Tree         (FILE* Dump_count, double value_l, double value_r, char* op, double result);
+void                  Dump_Count_Tree         (FILE* Dump_count, double value_l, double value_r, const char* op, double result);
+void                  Print_Text              (const struct Node* node, FILE* out);
 
 #endif 
