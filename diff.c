@@ -23,19 +23,19 @@ int main ()
     struct Node* formula = NULL;
 
     FILE* Dump_count = fopen ("Dump_count.txt", "w");
-    srand(time(NULL)); 
+    srand ((unsigned int) time (NULL));
 
     Input (&buffer, &manual_formula, &formula);
-    
+
     double x = 3, y = 1;
     fprintf (Dump_count, "x = %lg; y = %lg\n\n", x, y);
     double res = Count_Tree (formula, x, y, Dump_count);
     printf ("Result (x=3, y=1): %lg\n", res);
 
-    struct Node* d_formula = Diff (formula, 'x');
-    d_formula = Simplify_Tree (d_formula, Dump_count);
-    Output (formula, d_formula, res);
+    struct Node* d_formula = Diff (formula, 'x', Dump_count);
+    d_formula = Simplify_Tree (d_formula, Dump_count, Dump_count);
 
+    Output (formula, d_formula, res, Dump_count);
 
     fclose (Dump_count);
     Tree_Destroy (formula);
@@ -44,7 +44,6 @@ int main ()
 
     return 0;
 }
-
 
 struct Node*          New_Node                (int type, double val, struct Node* left, struct Node* right)
 {
@@ -261,7 +260,7 @@ int                   Is_One                  (const struct Node* node)
 
 
 
-struct Node*          Simplify_Tree           (struct Node* node, FILE* Dump_count) 
+struct Node*          Simplify_Tree           (struct Node* node, FILE* Dump_count, FILE* tex_file) 
 {
     if (node == NULL)
         return NULL;
@@ -269,26 +268,28 @@ struct Node*          Simplify_Tree           (struct Node* node, FILE* Dump_cou
     if (node->type != OP)
         return node;
 
-    node->left  = Simplify_Tree (node->left, Dump_count);
-    node->right = Simplify_Tree (node->right, Dump_count);
+    node->left  = Simplify_Tree (node->left, Dump_count, tex_file);
+    node->right = Simplify_Tree (node->right, Dump_count, tex_file);
 
     int op = (int)node->val;
 
     struct Node* res_return = Simplify_Num (node, op, Dump_count);
-    if (res_return != NULL)
+    if (res_return == NULL)
     {
-        return res_return;
+        res_return = Simplify_Op (node, op);
     }
 
-    res_return = NULL;
-
-    res_return = Simplify_Op (node, op);
     if (res_return != NULL)
     {
+        if (tex_file != NULL)
+        {
+            Print_Random_Phrase (tex_file);
+            fprintf (tex_file, "упрощаем до: ");
+            Print_Text (res_return, tex_file);
+            fprintf (tex_file, "\n");
+        }
         return res_return;
     }
-    
-
     return node;
 }
 
@@ -329,7 +330,7 @@ struct Node*          Simplify_Num            (struct Node* node, int op, FILE* 
             case DIV:
             {
                 if (fabs (r) < 1e-9) 
-                    return node;
+                    return NULL;
 
                 Dump_Count_Tree (Dump_count, l, r, "/", l/r);
                 res = l / r;
@@ -337,7 +338,7 @@ struct Node*          Simplify_Num            (struct Node* node, int op, FILE* 
             }
 
             default:
-                return node;
+                return NULL;
         }
 
         Tree_Destroy (node);
@@ -480,6 +481,8 @@ struct Node*          Simplify_Div             (struct Node* node)
 
 
 
+
+
 double                Count_Tree              (const struct Node* node, double x_val, double y_val, FILE* Dump_count)
 {
     assert (node != NULL);
@@ -569,95 +572,117 @@ double                Count_Tree              (const struct Node* node, double x
     }
 }
 
-struct Node*          Diff                    (const struct Node* node, char var_name)
+struct Node*          Diff                    (const struct Node* node, char var_name, FILE* tex_file)
 {
     assert (node != NULL);
 
+    if (node->type == NUM)
+        return _NUM (0);
 
-    switch (node->type)
+    if (node->type == VAR)
+        return ((char)node->val == var_name) ? _NUM (1) : _NUM (0);
+
+    struct Node* res = NULL;
+
+    if (node->type == OP)
     {
-        case NUM:
+        switch ((int)node->val)
         {
-            return _NUM (0);
-        }
-        case VAR:
-            if ( (char) node->val == var_name)
+            case ADD: 
             {
-                return _NUM (1);
+                res = _ADD (_DL, _DR); 
+                break;
             }
 
-            else 
-            {
-                return _NUM (0);
+            case SUB:
+            { 
+                res = _SUB (_DL, _DR); 
+                break;
             }
 
-        case OP:
-            switch ((int)node->val)
+            case MUL:
+            { 
+                res = _ADD (_MUL (_DL, _CR), _MUL (_CL, _DR)); 
+                break;
+            }
+            case DIV: 
+            {    
+                res = _DIV (_SUB (_MUL (_DL, _CR), _MUL (_CL, _DR)), _MUL (_CR, _CR)); 
+                break;
+            }
+            case SIN:
             {
-                case ADD:
-                    return _ADD (_DL, _DR);
-
-                case SUB:
-                    return _SUB (_DL, _DR);
-
-                case MUL:
-                    return _ADD (_MUL (_DL, _CR), _MUL (_CL, _DR));
-
-                case DIV:
-                    return _DIV (_SUB (_MUL (_DL, _CR), _MUL (_CL, _DR)), _MUL (_CR, _CR));
-
-                case SIN:
-                    return _MUL (_COS (_CR), _DR);
-
-                case COS:
-                    return _MUL (_SUB (_NUM (0), _SIN (_CR)), _DR);
-
-                case LN:
-                    return _DIV (_DR, _CR);
-
-                case POW:
-                    if (node->right->type == NUM)
-                    {
-                        double n = node->right->val;
-                        return _MUL (_MUL (_NUM (n), _POW (_CL, _NUM (n - 1))), _DL);
-                    }
-                    return _MUL (_POW (_CL, _CR),
+                res = _MUL (_COS (_CR), _DR); 
+                break;
+            }
+            case COS: 
+            {
+                res = _MUL (_SUB (_NUM (0), _SIN (_CR)), _DR); 
+                break;
+            }
+            case LN:
+            {
+                res = _DIV (_DR, _CR); 
+                break;
+            }
+            case POW:
+            {
+                if (node->right->type == NUM)
+                {
+                    double n = node->right->val;
+                    res = _MUL (_MUL (_NUM (n), _POW (_CL, _NUM (n - 1))), _DL);
+                }
+                else
+                {
+                    res = _MUL (_POW (_CL, _CR),
                                 _ADD (_MUL (_DR, _LN (_CL)),
-                                    _DIV (_MUL (_CR, _DL), _CL)));
-
-                default:
-                    return NULL;
+                                      _DIV (_MUL (_CR, _DL), _CL)));
+                }
+                break;
             }
-
-        
-        default:
-            return NULL;
+            default:
+                return NULL;
+        }
     }
+
+    if (tex_file != NULL && res != NULL)
+    {
+        Print_Random_Phrase (tex_file);
+        fprintf (tex_file, "производная (");
+        Print_Text (node, tex_file);
+        fprintf (tex_file, ")' = ");
+        Print_Text (res, tex_file);
+        fprintf (tex_file, "\n");
+    }
+
+    return res;
+    return res;
 }
 
 
 
-void                  Output                  (struct Node *formula, struct Node *d_formula, double res)
+void                  Output                  (struct Node* formula, struct Node* d_formula, double res, FILE* Dump_count)
 {
-    //Graph_Dump(formula, "formula.dot", "formula.png");
-    Graph_Dump(d_formula, "diff.dot", "diff.png");
-
-    FILE *tex = fopen("dump.tex", "w");
+    FILE* tex = fopen ("dump.tex", "w");
     if (tex != NULL)
     {
-        fprintf(tex, "\\documentclass{article}\n"
-                     "\\usepackage{fontspec}\n"
-                     "\\setmainfont{Times New Roman}\n"
-                     "\\begin{document}\n");
-        Tex_Dump(formula, tex, "Исходное выражение:");
-        Tex_Dump(d_formula, tex, "Производная по x:");
-        fprintf(tex, "\\end{document}\n");
-        fclose(tex);
+        fprintf (tex, "\\documentclass{article}\n"
+                      "\\usepackage{fontspec}\n"
+                      "\\setmainfont{Times New Roman}\n"
+                      "\\begin{document}\n");
 
-        system("tectonic dump.tex");
+        Tex_Dump (formula, tex, "Исходное выражение:");
+        Tex_Dump (d_formula, tex, "Итоговый ответ:");
+        fprintf (tex, "\\end{document}\n");
+        fclose (tex);
+
+        system ("tectonic dump.tex");
     }
 
-    Html_Dump("dump.html", res, "formula.png", "diff.png", "dump.pdf");
+    Graph_Dump (formula,   "formula.dot", "formula.png");
+    Graph_Dump (d_formula, "diff.dot",    "diff.png");
+
+    Html_Dump ("dump.html", res, "formula.png", "diff.png", "dump.pdf");
 }
 
 void                  Graph_Dump              (const struct Node* root, const char* dot_file, const char* png_file)
@@ -902,9 +927,12 @@ void                  Print_Tex               (const struct Node* node, FILE* ou
     
 }
 
-void                  Dump_Count_Tree         (FILE* Dump_count, double value_l, double value_r, char* op, double result) // создается массивы каждый раз --- вынести за функции, или чтитать из файла?
+void                  Print_Random_Phrase     (FILE* out)
 {
-    static const char *imbulki[] = {
+    if (out == NULL)
+        return;
+
+    static const char* imbulki[] = {
         "очевидно, что…",
         "легко заметить, что…",
         "методом пристального взгляда нетрудно понять, что…",
@@ -932,7 +960,7 @@ void                  Dump_Count_Tree         (FILE* Dump_count, double value_l,
         "как и следовало ожидать, элементарная проверка показывает, что…"
     };
 
-    static const char *link[] = {
+    static const char* link[] = {
         "Поскольку",
         "Так как",
         "Потому что",
@@ -960,10 +988,94 @@ void                  Dump_Count_Tree         (FILE* Dump_count, double value_l,
         "Сверх того,"
     };
 
-    int r = rand()% (sizeof(imbulki) / sizeof (imbulki[0])); 
+    size_t n_imb  = sizeof (imbulki) / sizeof (imbulki[0]);
+    size_t n_link = sizeof (link)    / sizeof (link[0]);
 
-    fprintf (Dump_count, "%s ", link[r]);
-    fprintf (Dump_count, "%s : %lg %s %lg = %lg\n", imbulki[r], value_l, op, value_r, result);
-    
-    
-} 
+    size_t n_min = 0;
+    if (n_link < n_imb)
+    {
+        n_min = n_link;
+    }
+
+    else 
+    {
+        n_min = n_imb;
+    }
+
+    size_t r = (size_t) rand () % n_min;
+    fprintf (out, "%s %s ", link[r], imbulki[r]);
+}
+
+
+void                  Dump_Count_Tree         (FILE* Dump_count, double value_l, double value_r, const char* op, double result)
+{
+    if (Dump_count == NULL)
+        return;
+
+    Print_Random_Phrase (Dump_count);
+    fprintf (Dump_count, ": %lg %s %lg = %lg\n", value_l, op, value_r, result);
+}
+
+void Print_Text (const struct Node* node, FILE* out) /////////////
+{
+    if (node == NULL || out == NULL)
+        return;
+
+    if (node->type == NUM)
+    {
+        fprintf (out, "%lg", node->val);
+        return;
+    }
+
+    if (node->type == VAR)
+    {
+        fprintf (out, "%c", (char)node->val);
+        return;
+    }
+
+    if (node->type == OP)
+    {
+        int op = (int)node->val;
+
+        if (op == SIN || op == COS || op == LN)
+        {
+            const char* name = NULL;
+            if (op == SIN )
+                name =  "sin";
+              
+            if (op == COS) 
+                name =  "cos";
+            else 
+                name = "ln";
+                
+            fprintf (out, "%s(", name);
+            Print_Text (node->right, out);
+            fprintf (out, ")");
+            return;
+        }
+
+        int need_l = (op == MUL && node->left->type == OP &&
+                      ((int)node->left->val == ADD || (int)node->left->val == SUB));
+        int need_r = (op == MUL && node->right->type == OP &&
+                      ((int)node->right->val == ADD || (int)node->right->val == SUB)) ||
+                     (op == SUB && node->right->type == OP &&
+                      ((int)node->right->val == ADD || (int)node->right->val == SUB));
+
+        if (need_l) fprintf (out, "(");
+        Print_Text (node->left, out);
+        if (need_l) fprintf (out, ")");
+
+        switch (op)
+        {
+            case ADD: fprintf (out, " + "); break;
+            case SUB: fprintf (out, " - "); break;
+            case MUL: fprintf (out, " * "); break;
+            case DIV: fprintf (out, " / "); break;
+            case POW: fprintf (out, " ^ "); break;
+        }
+
+        if (need_r) fprintf (out, "(");
+        Print_Text (node->right, out);
+        if (need_r) fprintf (out, ")");
+    }
+}
