@@ -98,12 +98,14 @@ void                  Print_Random_Phrase     (FILE* out);
 void                  Graph_Dump              (const struct Node* root, const char* dot_file, const char* png_file);
 void                  Run_Draw                (const struct Node* node, FILE* out);
 void                  Html_Dump               (const char* html_file, double eval_res,
-                                               const char* img1, const char* img2, const char* pdf_file);
+                                               const char* img1, const char* img2, const char* pdf_file, const char* plot);
 
                                                
 void                  Tex_Dump                (const struct Node* root, FILE* tex_file, const char* title);
 void                  Print_Tex               (const struct Node* node, FILE* out);
 void                  Dump_Count_Tree         (FILE* Dump_count, double value_l, double value_r, const char* op, double result);
 void                  Print_Text              (const struct Node* node, FILE* out);
+
+void                  Save_Plot_Data         (const struct Node* formula, FILE* Dump_count);
 
 #endif 
