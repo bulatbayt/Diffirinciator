@@ -1016,7 +1016,7 @@ void                  Dump_Count_Tree         (FILE* Dump_count, double value_l,
     fprintf (Dump_count, ": %lg %s %lg = %lg\n", value_l, op, value_r, result);
 }
 
-void Print_Text (const struct Node* node, FILE* out) /////////////
+void                  Print_Text              (const struct Node* node, FILE* out) 
 {
     if (node == NULL || out == NULL)
         return;
