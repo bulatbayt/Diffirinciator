@@ -13,7 +13,7 @@
 
 можно поддерживать разные переменные (x,y,z .... массив из 26 элементов, подумать)
 
-дебажный дамп дерева , по шагам (сделать массив строк с фразами, которые будут случайно выбираться и выводиться как дополнение к шагам + такой же массив с соединительными союзами)
+дебажный дамп дерева , по шагам (сделать массив строк с фразами, которые будут случайно выбираться и выводиться как дополнение к шагам + такой же массив с соединительными союзами) --- achieved    
 */
 
 int main ()
@@ -26,6 +26,9 @@ int main ()
     srand ((unsigned int) time (NULL));
 
     Input (&buffer, &manual_formula, &formula);
+
+    printf ("<%s> \n\n\n\n", buffer);
+    free (buffer);
 
     double x = 3, y = 1;
     fprintf (Dump_count, "x = %lg; y = %lg\n\n", x, y);
@@ -84,7 +87,8 @@ void                  Input                   (char** buffer, struct Node** manu
     {
         char* ptr = *buffer;
         *formula = Load_Tree_From_Buffer (&ptr);
-        free (*buffer);
+        //free (*buffer);
+        
     }
     else
     {
@@ -672,17 +676,34 @@ void                  Output                  (struct Node* formula, struct Node
                       "\\begin{document}\n");
 
         Tex_Dump (formula, tex, "Исходное выражение:");
-        Tex_Dump (d_formula, tex, "Итоговый ответ:");
-        fprintf (tex, "\\end{document}\n");
-        fclose (tex);
+        Tex_Dump (d_formula, tex, "Производная по х:");
+        fprintf  (tex, "\\end{document}\n");
+        fclose   (tex);
 
-        system ("tectonic dump.tex");
+        system ("xelatex -interaction=nonstopmode dump.tex > nul");
+    }
+
+    Save_Plot_Data (formula, Dump_count);
+
+    FILE* gp = fopen ("plot_script.gp", "w");
+    if (gp != NULL)
+    {
+        fprintf (gp, "set terminal pngcairo size 800,600 enhanced font 'Arial,12'\n");
+        fprintf (gp, "set output 'plot.png'\n");
+        fprintf (gp, "set grid\n");
+        fprintf (gp, "set xlabel 'x'\n");
+        fprintf (gp, "set ylabel 'y'\n");
+        fprintf (gp, "set title 'Function Graph'\n");
+        fprintf (gp, "plot 'plot_data.txt' using 1:2 with lines lw 2 lc rgb 'blue' title 'f(x)'\n");
+        fclose (gp);
+
+        system ("\"C:\\Program Files\\gnuplot\\bin\\gnuplot.exe\" plot_script.gp");
     }
 
     Graph_Dump (formula,   "formula.dot", "formula.png");
     Graph_Dump (d_formula, "diff.dot",    "diff.png");
 
-    Html_Dump ("dump.html", res, "formula.png", "diff.png", "dump.pdf");
+    Html_Dump ("dump.html", res, "formula.png", "diff.png", "dump.pdf", "plot.png");
 }
 
 void                  Graph_Dump              (const struct Node* root, const char* dot_file, const char* png_file)
@@ -764,7 +785,7 @@ void                  Run_Draw                (const struct Node* node, FILE* ou
 }
 
 void                  Html_Dump               (const char* html_file, double eval_res,
-                                               const char* img1, const char* img2, const char* pdf_file)
+                                               const char* img1, const char* img2, const char* pdf_file, const char* plot)
 {
     assert (html_file != NULL);
 
@@ -774,28 +795,25 @@ void                  Html_Dump               (const char* html_file, double eva
 
     fprintf (html, "<body style=\"background-color: #222; color: #ff0000;\">\n");
 
-    
-   // fprintf (html, "<p style=\"text-align: center; color: red; font-size: 30px;\">============================================================</p>\n");
     fprintf (html, "<p style=\"text-align: center; color: red; font-size: 30px;\">DIFFERENTIATOR DUMP</p>\n");
-   // fprintf (html, "<p style=\"text-align: center; color: red; font-size: 30px;\">============================================================</p>\n");
-
     fprintf (html, " <p style=\"text-align: center; color: red; font-size: 30px;\"> Result: %lg </p>\n\n", eval_res);
-
-    /*if (img1 != NULL)
-    {
-        fprintf (html, "<img src=\"%s\" alt=\"Original Tree\">\n\n", img1);
-    }*/
-
-    /*if (img2 != NULL)
-    {
-        fprintf (html, "<img src=\"%s\" alt=\"Derivative Tree\">\n\n", img2);
-    }*/
 
     if (pdf_file != NULL && img2 != NULL)
     {
-        fprintf (html," <div align=\"center\"><img src=\"FRKT_logo.png\" width=\"400\" height=\"200\" > </div>");
-        fprintf (html,"<p> \n </p>");        
-        fprintf (html, "<img src=\"%s\" width=\"600\" height=\"400\" \" align=\"left\"> <iframe src=\"%s#toolbar=0\" width=\"600\" height=\"400\" \" align=\"right\"></iframe>\n\n",img2, pdf_file);
+        fprintf (html, " <div align=\"center\" style=\"margin-bottom: 20px;\"><img src=\"FRKT_logo.png\" width=\"400\" height=\"200\"> </div>");
+        
+        fprintf (html, "<div style=\"display: flex; justify-content: center; align-items: flex-start; gap: 20px;\">\n");
+        
+        fprintf (html, "  <div style=\"display: flex; flex-direction: column; gap: 20px;\">\n");
+        fprintf (html, "    <img src=\"%s\" width=\"600\" height=\"400\" style=\"border: 1px solid #555;\">\n", img2);
+        fprintf (html, "    <img src=\"%s\" width=\"600\" height=\"400\" style=\"border: 1px solid #555;\">\n", plot);
+        fprintf (html, "  </div>\n");
+        
+        fprintf (html, "  <div>\n");
+        fprintf (html, "    <iframe src=\"%s#toolbar=0\" width=\"600\" height=\"820\" style=\"border: 1px solid #555;\"></iframe>\n", pdf_file);
+        fprintf (html, "  </div>\n");
+
+        fprintf (html, "</div>\n");
     }
 
     fprintf (html, "</body>\n");
@@ -864,7 +882,14 @@ void                  Print_Tex               (const struct Node* node, FILE* ou
         
         if (op == SIN || op == COS || op == LN)
         {
-            const char* name = (op == SIN) ? "\\sin" : (op == COS) ? "\\cos" : "\\ln";
+            const char* name = NULL;
+            if (op == SIN) 
+                name = "\\sin"; 
+            if (op == COS)
+                name = "\\cos";
+            if (op != COS && op != SIN)
+                name = "\\ln";
+                
             fprintf (out, "%s(", name);
             Print_Tex (node->right, out);
             fprintf (out, ")");
@@ -1007,6 +1032,7 @@ void                  Print_Random_Phrase     (FILE* out)
 }
 
 
+
 void                  Dump_Count_Tree         (FILE* Dump_count, double value_l, double value_r, const char* op, double result)
 {
     if (Dump_count == NULL)
@@ -1078,4 +1104,19 @@ void                  Print_Text              (const struct Node* node, FILE* ou
         Print_Text (node->right, out);
         if (need_r) fprintf (out, ")");
     }
+}
+
+void                  Save_Plot_Data         (const struct Node* formula, FILE* Dump_count)
+{
+    FILE* data = fopen ("plot_data.txt", "w");
+    if (data == NULL) 
+        return;
+
+    for (double x = -5.0; x <= 5.0; x += 0.1)
+    {
+        double y = Count_Tree (formula, x, 0.0, Dump_count);
+        fprintf (data, "%lg %lg\n", x, y);
+    }
+    
+    fclose (data);
 }
