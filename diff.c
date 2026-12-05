@@ -1069,7 +1069,7 @@ void                  Print_Text              (const struct Node* node, FILE* ou
             if (op == SIN )
                 name =  "sin";
               
-            if (op == COS) 
+            else if (op == COS) 
                 name =  "cos";
             else 
                 name = "ln";
